@@ -1,0 +1,88 @@
+package com.example.secureip.listeners;
+
+import com.example.secureip.SecureIPPlugin;
+import com.example.secureip.geoip.GeoIPService.GeoData;
+import com.example.secureip.models.IPHistory;
+import com.example.secureip.models.PlayerData;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
+import org.bukkit.event.player.AsyncPlayerPreLoginEvent;
+
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+public class PlayerLoginListener implements Listener {
+    private final SecureIPPlugin plugin;
+
+    public PlayerLoginListener(SecureIPPlugin plugin) {
+        this.plugin = plugin;
+    }
+
+    @EventHandler
+    public void onAsyncPlayerPreLogin(AsyncPlayerPreLoginEvent event) {
+        UUID uuid = event.getUniqueId();
+        String ip = event.getAddress().getHostAddress();
+
+        // 1. Firewall Check
+        boolean isBlocked = plugin.getBlacklistManager().isBlocked(ip).join();
+        if (isBlocked) {
+            event.disallow(AsyncPlayerPreLoginEvent.Result.KICK_BANNED, "§cYour IP address is blacklisted.");
+            return;
+        }
+
+        // 2. Fetch Player Data
+        Optional<PlayerData> optPd = plugin.getDatabaseManager().getQueries().getPlayer(uuid).join();
+        PlayerData pd;
+        if (optPd.isPresent()) {
+            pd = optPd.get();
+            if (pd.isAccountLocked()) {
+                event.disallow(AsyncPlayerPreLoginEvent.Result.KICK_BANNED, "§cYour account has been locked for security reasons.");
+                return;
+            }
+        } else {
+            pd = new PlayerData(uuid.toString(), event.getName(), null, 0, ip, false);
+            plugin.getDatabaseManager().getQueries().savePlayer(pd);
+        }
+
+        // 3. Trusted IP Check
+        boolean isTrusted = plugin.getDatabaseManager().getQueries().isTrustedIp(uuid, ip).join();
+        if (isTrusted) {
+            plugin.getIpManager().setPlayerIp(uuid, ip);
+            return; // Safe login
+        }
+
+        // 4. Fetch IP History and external APIs
+        List<IPHistory> history = plugin.getDatabaseManager().getQueries().getIpHistory(uuid, 5).join();
+        GeoData geo = plugin.getGeoIPService().getGeoData(ip).join();
+        boolean isVpn = plugin.getVpnDetector().isVPN(ip).join();
+
+        // 5. Risk Calculation
+        int riskScore = plugin.getRiskAnalyzer().calculateRisk(ip, geo, isVpn, history);
+        
+        // 6. Save IP History
+        plugin.getDatabaseManager().getQueries().addIpHistory(
+                new IPHistory(uuid.toString(), ip, geo.country, geo.isp, System.currentTimeMillis(), riskScore, isVpn)
+        );
+
+        // Update player's last ip & generic risk score
+        pd.setLastIp(ip);
+        pd.setRiskScore(riskScore);
+        plugin.getDatabaseManager().getQueries().savePlayer(pd);
+
+        // 7. Handlers for High Risk
+        if (plugin.getRiskAnalyzer().isHighRisk(riskScore)) {
+            // Trigger Discord Alert
+            plugin.getDiscordSecurityManager().sendSecurityAlert(uuid, event.getName(), ip, geo.country, riskScore);
+            plugin.getDiscordSecurityManager().sendAdminAlert(event.getName(), ip, geo.country, riskScore);
+
+            boolean autoBlock = plugin.getConfig().getBoolean("security.auto-block", true);
+            if (autoBlock) {
+                event.disallow(AsyncPlayerPreLoginEvent.Result.KICK_OTHER, "§cSecurity Alert: Suspicious login detected. Check your Discord messages.");
+                return;
+            }
+        }
+
+        plugin.getIpManager().setPlayerIp(uuid, ip);
+    }
+}
