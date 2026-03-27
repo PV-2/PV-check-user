@@ -73,8 +73,10 @@ public class PlayerLoginListener implements Listener {
         // 7. Handlers for High Risk
         if (plugin.getRiskAnalyzer().isHighRisk(riskScore)) {
             // Trigger Discord Alert
-            plugin.getDiscordSecurityManager().sendSecurityAlert(uuid, event.getName(), ip, geo.country, riskScore);
-            plugin.getDiscordSecurityManager().sendAdminAlert(event.getName(), ip, geo.country, riskScore);
+            if (plugin.getDiscordManager() != null) {
+                plugin.getDiscordManager().sendSecurityAlert(uuid, event.getName(), ip, geo.country, riskScore);
+                plugin.getDiscordManager().sendAdminAlert(event.getName(), ip, geo.country, riskScore);
+            }
 
             boolean autoBlock = plugin.getConfig().getBoolean("security.auto-block", true);
             if (autoBlock) {

@@ -1,7 +1,9 @@
 package com.example.secureip;
 
 import com.example.secureip.database.DatabaseManager;
-import com.example.secureip.discord.DiscordSecurityManager;
+import com.example.secureip.discord.DiscordManager;
+import com.example.secureip.discord.DiscordSrvIntegration;
+import com.example.secureip.discord.StandaloneDiscordIntegration;
 import com.example.secureip.discord.LinkManager;
 import com.example.secureip.geoip.GeoIPService;
 import com.example.secureip.ip.IPManager;
@@ -25,7 +27,7 @@ public class SecureIPPlugin extends JavaPlugin {
     private VPNDetector vpnDetector;
     private RiskAnalyzer riskAnalyzer;
     private BlacklistManager blacklistManager;
-    private DiscordSecurityManager discordSecurityManager;
+    private DiscordManager discordManager;
     private LinkManager linkManager;
 
     @Override
@@ -46,7 +48,11 @@ public class SecureIPPlugin extends JavaPlugin {
         this.riskAnalyzer = new RiskAnalyzer(this);
         this.blacklistManager = new BlacklistManager(this);
         
-        this.discordSecurityManager = new DiscordSecurityManager(this);
+        if (getConfig().getBoolean("discord.use-discordsrv", true) && getServer().getPluginManager().isPluginEnabled("DiscordSRV")) {
+            this.discordManager = new DiscordSrvIntegration(this);
+        } else {
+            this.discordManager = new StandaloneDiscordIntegration(this);
+        }
         this.linkManager = new LinkManager(this);
 
         // Register Listeners
@@ -63,8 +69,8 @@ public class SecureIPPlugin extends JavaPlugin {
     public void onDisable() {
         getLogger().info("Disabling SecureIP...");
         
-        if (discordSecurityManager != null) {
-            discordSecurityManager.shutdown();
+        if (discordManager != null) {
+            discordManager.shutdown();
         }
         
         if (databaseManager != null) {
@@ -82,6 +88,6 @@ public class SecureIPPlugin extends JavaPlugin {
     public VPNDetector getVpnDetector() { return vpnDetector; }
     public RiskAnalyzer getRiskAnalyzer() { return riskAnalyzer; }
     public BlacklistManager getBlacklistManager() { return blacklistManager; }
-    public DiscordSecurityManager getDiscordSecurityManager() { return discordSecurityManager; }
+    public DiscordManager getDiscordManager() { return discordManager; }
     public LinkManager getLinkManager() { return linkManager; }
 }
