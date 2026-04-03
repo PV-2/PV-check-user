@@ -1,0 +1,27 @@
+security:
+  enable-risk-system: true
+  max-risk-score: 60
+  auto-block: true
+
+discord:
+  use-discordsrv: true
+  bot-token: "YOUR_BOT_TOKEN_HERE_IF_NO_DISCORDSRV"
+  security-channel: "security-alerts"
+
+geoip:
+  enabled: true
+
+vpn-check:
+  enabled: true
+  # Supported: iphub, proxycheck, ipqualityscore
+  api-service: "iphub"
+  api-key: "YOUR_API_KEY_HERE"
+
+database:
+  type: "sqlite" # Allowed values: sqlite, mysql, postgresql
+  host: "localhost"
+  port: 3306
+  database: "secureip"
+  username: "root"
+  password: "password"
+  pool-size: 10

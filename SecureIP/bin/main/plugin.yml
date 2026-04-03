@@ -1,0 +1,28 @@
+name: SecureIP
+version: '${version}'
+main: com.example.secureip.SecureIPPlugin
+api-version: '1.20'
+depend: []
+softdepend: [DiscordSRV, LuckPerms]
+authors: [AI]
+description: Advanced Server Security Plugin
+commands:
+  secureip:
+    description: Main command for SecureIP
+    aliases: [sip]
+permissions:
+  secureip.admin:
+    description: Allows full access to SecureIP features
+    default: op
+  secureip.reload:
+    description: Allows reloading SecureIP config
+    default: op
+  secureip.trust:
+    description: Allows trusting an IP
+    default: op
+  secureip.blacklist:
+    description: Allows blacklisting an IP
+    default: op
+  secureip.info:
+    description: Shows player security info
+    default: op
