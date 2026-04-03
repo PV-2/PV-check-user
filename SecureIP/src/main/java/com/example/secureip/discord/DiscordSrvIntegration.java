@@ -29,51 +29,62 @@ public class DiscordSrvIntegration extends ListenerAdapter implements DiscordMan
         } catch (Exception ignored) { }
     }
 
+    private List<TextChannel> getSecurityChannels() {
+        if (!DiscordSRV.isReady) return java.util.Collections.emptyList();
+        JDA jda = DiscordSRV.getPlugin().getJda();
+        if (jda == null) return java.util.Collections.emptyList();
+        
+        String channelRef = plugin.getConfig().getString("discord.security-channel", "security-alerts");
+        if (channelRef != null && channelRef.matches("\\d+")) {
+            TextChannel c = jda.getTextChannelById(channelRef);
+            if (c != null) return java.util.Collections.singletonList(c);
+        }
+        return jda.getTextChannelsByName(channelRef, true);
+    }
+
     @Override
     public void sendSecurityAlert(UUID playerUuid, String nickname, String ip, String country, int score) {
         getDiscordId(playerUuid).ifPresent(discordId -> {
-            JDA jda = DiscordSRV.getPlugin().getJda();
-            if (jda != null) {
-                jda.retrieveUserById(discordId).queue(user -> {
-                    user.openPrivateChannel().queue(channel -> {
-                        EmbedBuilder embed = new EmbedBuilder();
-                        embed.setTitle("⚠ SecureIP Security Alert");
-                        embed.setDescription("Обнаружен вход с нового IP.\n\n" +
-                                "**Игрок:** " + nickname + "\n" +
-                                "**IP:** " + ip + "\n" +
-                                "**Страна:** " + country + "\n" +
-                                "**Risk Score:** " + score + "\n\n" +
-                                "Доверяете ли вы этому IP?");
-                        embed.setColor(Color.RED);
+            if (DiscordSRV.isReady) {
+                JDA jda = DiscordSRV.getPlugin().getJda();
+                if (jda != null) {
+                    jda.retrieveUserById(discordId).queue(user -> {
+                        user.openPrivateChannel().queue(channel -> {
+                            EmbedBuilder embed = new EmbedBuilder();
+                            embed.setTitle("⚠ SecureIP Security Alert");
+                            embed.setDescription("Обнаружен вход с нового IP.\n\n" +
+                                    "**Игрок:** " + nickname + "\n" +
+                                    "**IP:** " + ip + "\n" +
+                                    "**Страна:** " + country + "\n" +
+                                    "**Risk Score:** " + score + "\n\n" +
+                                    "Доверяете ли вы этому IP?");
+                            embed.setColor(Color.RED);
 
-                        String dataContext = playerUuid.toString() + ":" + ip;
-                        channel.sendMessageEmbeds(embed.build())
-                                .setActionRow(
-                                        Button.success("secureip_trust:" + dataContext, "✅ Trust IP"),
-                                        Button.danger("secureip_block:" + dataContext, "❌ Block IP"),
-                                        Button.secondary("secureip_lock:" + dataContext, "🔒 Lock Account")
-                                ).queue();
+                            String dataContext = playerUuid.toString() + ":" + ip;
+                            channel.sendMessageEmbeds(embed.build())
+                                    .setActionRow(
+                                            Button.success("secureip_trust:" + dataContext, "✅ Trust IP"),
+                                            Button.danger("secureip_block:" + dataContext, "❌ Block IP"),
+                                            Button.secondary("secureip_lock:" + dataContext, "🔒 Lock Account")
+                                    ).queue();
+                        });
                     });
-                });
+                }
             }
         });
     }
     
     @Override
     public void sendAdminAlert(String nickname, String ip, String country, int score) {
-        String channelName = plugin.getConfig().getString("discord.security-channel", "security-alerts");
-        JDA jda = DiscordSRV.getPlugin().getJda();
-        if (jda != null) {
-            for (TextChannel channel : jda.getTextChannelsByName(channelName, true)) {
-                EmbedBuilder embed = new EmbedBuilder();
-                embed.setTitle("🚨 Suspicious activity detected");
-                embed.setDescription("**Player:** " + nickname + "\n" +
-                        "**IP:** " + ip + "\n" +
-                        "**Country:** " + country + "\n" +
-                        "**Risk score:** " + score);
-                embed.setColor(Color.ORANGE);
-                channel.sendMessageEmbeds(embed.build()).queue();
-            }
+        for (TextChannel channel : getSecurityChannels()) {
+            EmbedBuilder embed = new EmbedBuilder();
+            embed.setTitle("🚨 Suspicious activity detected");
+            embed.setDescription("**Player:** " + nickname + "\n" +
+                    "**IP:** " + ip + "\n" +
+                    "**Country:** " + country + "\n" +
+                    "**Risk score:** " + score);
+            embed.setColor(Color.ORANGE);
+            channel.sendMessageEmbeds(embed.build()).queue();
         }
     }
 
@@ -104,11 +115,12 @@ public class DiscordSrvIntegration extends ListenerAdapter implements DiscordMan
 
     @Override
     public void sendRegistrationEvent(PlayerData data, String ip, List<MatchedUser> matched, int outdatedDays) {
-        if (!DiscordSRV.isReady) return;
-        JDA jda = DiscordSRV.getPlugin().getJda();
-        if (jda == null) return;
-        String channelName = plugin.getConfig().getString("discord.security-channel", "security-alerts");
-        for (TextChannel channel : jda.getTextChannelsByName(channelName, true)) {
+        List<TextChannel> channels = getSecurityChannels();
+        if (channels.isEmpty()) {
+            plugin.getLogger().warning("Could not find Discord channel with config name: " + plugin.getConfig().getString("discord.security-channel"));
+            return;
+        }
+        for (TextChannel channel : channels) {
             EmbedBuilder embed = new EmbedBuilder();
             embed.setTitle("✅ Новая регистрация");
             embed.setDescription("**Игрок:** " + data.getNickname() + "\n" +
@@ -122,11 +134,7 @@ public class DiscordSrvIntegration extends ListenerAdapter implements DiscordMan
 
     @Override
     public void sendTrustEvent(String nickname, String ip) {
-        if (!DiscordSRV.isReady) return;
-        JDA jda = DiscordSRV.getPlugin().getJda();
-        if (jda == null) return;
-        String channelName = plugin.getConfig().getString("discord.security-channel", "security-alerts");
-        for (TextChannel channel : jda.getTextChannelsByName(channelName, true)) {
+        for (TextChannel channel : getSecurityChannels()) {
             EmbedBuilder embed = new EmbedBuilder();
             embed.setTitle("✅ IP Добавлен в доверенные");
             embed.setDescription("Пользователь **" + nickname + "** доверил доступ к **" + ip + "**\n\n" +
@@ -138,11 +146,7 @@ public class DiscordSrvIntegration extends ListenerAdapter implements DiscordMan
 
     @Override
     public void sendBlockEvent(String blockerNick, String ip, List<MatchedUser> matched) {
-        if (!DiscordSRV.isReady) return;
-        JDA jda = DiscordSRV.getPlugin().getJda();
-        if (jda == null) return;
-        String channelName = plugin.getConfig().getString("discord.security-channel", "security-alerts");
-        for (TextChannel channel : jda.getTextChannelsByName(channelName, true)) {
+        for (TextChannel channel : getSecurityChannels()) {
             EmbedBuilder embed = new EmbedBuilder();
             embed.setTitle("❌ Доступ запрещен");
             int outdatedDays = plugin.getConfig().getInt("security.outdated-days", 90);
@@ -156,11 +160,7 @@ public class DiscordSrvIntegration extends ListenerAdapter implements DiscordMan
 
     @Override
     public void sendWarningRegistrationEvent(String newNick, String ip, List<MatchedUser> matched, List<String> blockedByNicks) {
-        if (!DiscordSRV.isReady) return;
-        JDA jda = DiscordSRV.getPlugin().getJda();
-        if (jda == null) return;
-        String channelName = plugin.getConfig().getString("discord.security-channel", "security-alerts");
-        for (TextChannel channel : jda.getTextChannelsByName(channelName, true)) {
+        for (TextChannel channel : getSecurityChannels()) {
             EmbedBuilder embed = new EmbedBuilder();
             embed.setTitle("🚨 Подозрительная регистрация (IP заблокирован)");
             int outdatedDays = plugin.getConfig().getInt("security.outdated-days", 90);
@@ -230,11 +230,7 @@ public class DiscordSrvIntegration extends ListenerAdapter implements DiscordMan
     }
 
     private void logActionToChannel(String message) {
-        if (!DiscordSRV.isReady) return;
-        JDA jda = DiscordSRV.getPlugin().getJda();
-        if (jda == null) return;
-        String channelName = plugin.getConfig().getString("discord.security-channel", "security-alerts");
-        for (TextChannel channel : jda.getTextChannelsByName(channelName, true)) {
+        for (TextChannel channel : getSecurityChannels()) {
             channel.sendMessage(message).queue();
         }
     }

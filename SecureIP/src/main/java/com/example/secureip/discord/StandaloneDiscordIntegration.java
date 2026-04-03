@@ -39,6 +39,16 @@ public class StandaloneDiscordIntegration extends ListenerAdapter implements Dis
         }
     }
 
+    private List<TextChannel> getSecurityChannels() {
+        if (standaloneJda == null) return java.util.Collections.emptyList();
+        String channelRef = plugin.getConfig().getString("discord.security-channel", "security-alerts");
+        if (channelRef != null && channelRef.matches("\\d+")) {
+            TextChannel c = standaloneJda.getTextChannelById(channelRef);
+            if (c != null) return java.util.Collections.singletonList(c);
+        }
+        return standaloneJda.getTextChannelsByName(channelRef, true);
+    }
+
     @Override
     public void sendSecurityAlert(UUID playerUuid, String nickname, String ip, String country, int score) {
         if (standaloneJda == null) return;
@@ -69,9 +79,7 @@ public class StandaloneDiscordIntegration extends ListenerAdapter implements Dis
 
     @Override
     public void sendAdminAlert(String nickname, String ip, String country, int score) {
-        if (standaloneJda == null) return;
-        String channelName = plugin.getConfig().getString("discord.security-channel", "security-alerts");
-        for (TextChannel channel : standaloneJda.getTextChannelsByName(channelName, true)) {
+        for (TextChannel channel : getSecurityChannels()) {
             EmbedBuilder embed = new EmbedBuilder();
             embed.setTitle("🚨 Suspicious activity detected");
             embed.setDescription("**Player:** " + nickname + "\n" +
@@ -110,9 +118,13 @@ public class StandaloneDiscordIntegration extends ListenerAdapter implements Dis
 
     @Override
     public void sendRegistrationEvent(PlayerData data, String ip, List<com.example.secureip.models.MatchedUser> matched, int outdatedDays) {
-        if (standaloneJda == null) return;
-        String channelName = plugin.getConfig().getString("discord.security-channel", "security-alerts");
-        for (TextChannel channel : standaloneJda.getTextChannelsByName(channelName, true)) {
+        List<TextChannel> channels = getSecurityChannels();
+        if (channels.isEmpty()) {
+            plugin.getLogger().warning("Could not find Discord channel with config name: " + plugin.getConfig().getString("discord.security-channel"));
+            return;
+        }
+        for (TextChannel channel : channels) {
+            plugin.getLogger().info("Found channel " + channel.getName() + " sending Registration Event...");
             EmbedBuilder embed = new EmbedBuilder();
             embed.setTitle("✅ Новая регистрация");
             embed.setDescription("**Игрок:** " + data.getNickname() + "\n" +
@@ -120,15 +132,16 @@ public class StandaloneDiscordIntegration extends ListenerAdapter implements Dis
                     "**Совпадения по IP:**\n" + formatMatchedUsers(matched, outdatedDays) + "\n\n" +
                     "#регистрация | " + data.getNickname());
             embed.setColor(Color.GREEN);
-            channel.sendMessageEmbeds(embed.build()).queue();
+            channel.sendMessageEmbeds(embed.build()).queue(
+                success -> plugin.getLogger().info("Successfully sent message to discord."),
+                error -> plugin.getLogger().severe("Failed to send message to discord: " + error.getMessage())
+            );
         }
     }
 
     @Override
     public void sendTrustEvent(String nickname, String ip) {
-        if (standaloneJda == null) return;
-        String channelName = plugin.getConfig().getString("discord.security-channel", "security-alerts");
-        for (TextChannel channel : standaloneJda.getTextChannelsByName(channelName, true)) {
+        for (TextChannel channel : getSecurityChannels()) {
             EmbedBuilder embed = new EmbedBuilder();
             embed.setTitle("✅ IP Добавлен в доверенные");
             embed.setDescription("Пользователь **" + nickname + "** доверил доступ к **" + ip + "**\n\n" +
@@ -140,9 +153,7 @@ public class StandaloneDiscordIntegration extends ListenerAdapter implements Dis
 
     @Override
     public void sendBlockEvent(String blockerNick, String ip, List<com.example.secureip.models.MatchedUser> matched) {
-        if (standaloneJda == null) return;
-        String channelName = plugin.getConfig().getString("discord.security-channel", "security-alerts");
-        for (TextChannel channel : standaloneJda.getTextChannelsByName(channelName, true)) {
+        for (TextChannel channel : getSecurityChannels()) {
             EmbedBuilder embed = new EmbedBuilder();
             embed.setTitle("❌ Доступ запрещен");
             int outdatedDays = plugin.getConfig().getInt("security.outdated-days", 90);
@@ -156,9 +167,7 @@ public class StandaloneDiscordIntegration extends ListenerAdapter implements Dis
 
     @Override
     public void sendWarningRegistrationEvent(String newNick, String ip, List<com.example.secureip.models.MatchedUser> matched, List<String> blockedByNicks) {
-        if (standaloneJda == null) return;
-        String channelName = plugin.getConfig().getString("discord.security-channel", "security-alerts");
-        for (TextChannel channel : standaloneJda.getTextChannelsByName(channelName, true)) {
+        for (TextChannel channel : getSecurityChannels()) {
             EmbedBuilder embed = new EmbedBuilder();
             embed.setTitle("🚨 Подозрительная регистрация (IP заблокирован)");
             int outdatedDays = plugin.getConfig().getInt("security.outdated-days", 90);
@@ -223,9 +232,7 @@ public class StandaloneDiscordIntegration extends ListenerAdapter implements Dis
     }
 
     private void logActionToChannel(String message) {
-        if (standaloneJda == null) return;
-        String channelName = plugin.getConfig().getString("discord.security-channel", "security-alerts");
-        for (TextChannel channel : standaloneJda.getTextChannelsByName(channelName, true)) {
+        for (TextChannel channel : getSecurityChannels()) {
             channel.sendMessage(message).queue();
         }
     }

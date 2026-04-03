@@ -52,6 +52,7 @@ public class PlayerLoginListener implements Listener {
             pd = new PlayerData(uuid.toString(), event.getName(), null, 0, ip, false);
             plugin.getDatabaseManager().getQueries().savePlayer(pd);
             
+            plugin.getLogger().info("First time login for " + event.getName() + "! Attempting to send registration event.");
             // Check for IP matches and if it was blocked by others
             List<com.example.secureip.models.MatchedUser> matched = plugin.getDatabaseManager().getQueries().getIpUsers(ip).join();
             List<String> blockers = plugin.getDatabaseManager().getQueries().getUsersWhoBlockedIp(ip).join();
@@ -59,10 +60,14 @@ public class PlayerLoginListener implements Listener {
             
             if (plugin.getDiscordManager() != null) {
                 if (!blockers.isEmpty()) {
+                    plugin.getLogger().info("Sending Warning Registration Event for " + event.getName());
                     plugin.getDiscordManager().sendWarningRegistrationEvent(event.getName(), ip, matched, blockers);
                 } else {
+                    plugin.getLogger().info("Sending basic Registration Event for " + event.getName());
                     plugin.getDiscordManager().sendRegistrationEvent(pd, ip, matched, outdatedDays);
                 }
+            } else {
+                plugin.getLogger().warning("DiscordManager is NULL! Cannot send alert.");
             }
         }
 

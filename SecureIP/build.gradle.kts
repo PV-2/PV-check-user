@@ -4,7 +4,7 @@ plugins {
 }
 
 group = "com.example.secureip"
-version = "1.0-SNAPSHOT"
+version = "1.1.1"
 
 repositories {
     mavenCentral()
@@ -64,9 +64,15 @@ tasks.processResources {
 }
 
 tasks.shadowJar {
+    archiveClassifier.set("") // Overwrite default jar
     relocate("com.zaxxer.hikari", "com.example.secureip.libs.hikari")
     relocate("com.maxmind", "com.example.secureip.libs.maxmind")
     relocate("net.dv8tion.jda", "com.example.secureip.libs.jda")
     relocate("org.postgresql", "com.example.secureip.libs.postgresql")
     relocate("com.mysql", "com.example.secureip.libs.mysql")
 }
+
+tasks.build {
+    dependsOn(tasks.shadowJar)
+}
+
