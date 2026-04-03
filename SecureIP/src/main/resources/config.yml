@@ -2,6 +2,7 @@ security:
   enable-risk-system: true
   max-risk-score: 60
   auto-block: true
+  outdated-days: 90
 
 discord:
   use-discordsrv: true

@@ -198,4 +198,76 @@ public class DatabaseQueries {
             }
         });
     }
+
+    public CompletableFuture<Boolean> isIpBlockedByUser(UUID uuid, String ip) {
+        return CompletableFuture.supplyAsync(() -> {
+            try (Connection conn = db.getConnection();
+                 PreparedStatement stmt = conn.prepareStatement("SELECT 1 FROM user_blocked_ips WHERE uuid = ? AND ip = ?")) {
+                stmt.setString(1, uuid.toString());
+                stmt.setString(2, ip);
+                return stmt.executeQuery().next();
+            } catch (SQLException e) {
+                e.printStackTrace();
+            }
+            return false;
+        });
+    }
+
+    public CompletableFuture<Void> addUserBlockedIp(UUID uuid, String ip) {
+        return CompletableFuture.runAsync(() -> {
+            try (Connection conn = db.getConnection();
+                 PreparedStatement stmt = conn.prepareStatement("INSERT INTO user_blocked_ips (uuid, ip, added_at) VALUES (?, ?, ?)")) {
+                stmt.setString(1, uuid.toString());
+                stmt.setString(2, ip);
+                stmt.setLong(3, System.currentTimeMillis());
+                stmt.executeUpdate();
+            } catch (SQLException e) {
+                e.printStackTrace();
+            }
+        });
+    }
+
+    public CompletableFuture<List<String>> getUsersWhoBlockedIp(String ip) {
+        return CompletableFuture.supplyAsync(() -> {
+            List<String> list = new ArrayList<>();
+            try (Connection conn = db.getConnection();
+                 PreparedStatement stmt = conn.prepareStatement(
+                         "SELECT p.nickname FROM user_blocked_ips u JOIN players p ON u.uuid = p.uuid WHERE u.ip = ?")) {
+                stmt.setString(1, ip);
+                ResultSet rs = stmt.executeQuery();
+                while (rs.next()) {
+                    list.add(rs.getString("nickname"));
+                }
+            } catch (SQLException e) {
+                e.printStackTrace();
+            }
+            return list;
+        });
+    }
+
+    public CompletableFuture<List<com.example.secureip.models.MatchedUser>> getIpUsers(String ip) {
+        return CompletableFuture.supplyAsync(() -> {
+            List<com.example.secureip.models.MatchedUser> list = new ArrayList<>();
+            try (Connection conn = db.getConnection();
+                 PreparedStatement stmt = conn.prepareStatement(
+                         "SELECT p.uuid, p.nickname, MAX(h.login_time) as last_login " +
+                         "FROM players p " +
+                         "JOIN ip_history h ON p.uuid = h.uuid " +
+                         "WHERE h.ip = ? " +
+                         "GROUP BY p.uuid, p.nickname")) {
+                stmt.setString(1, ip);
+                ResultSet rs = stmt.executeQuery();
+                while (rs.next()) {
+                    list.add(new com.example.secureip.models.MatchedUser(
+                            UUID.fromString(rs.getString("uuid")),
+                            rs.getString("nickname"),
+                            rs.getLong("last_login")
+                    ));
+                }
+            } catch (SQLException e) {
+                e.printStackTrace();
+            }
+            return list;
+        });
+    }
 }

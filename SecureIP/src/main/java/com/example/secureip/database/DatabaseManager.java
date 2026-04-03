@@ -89,6 +89,14 @@ public class DatabaseManager {
                     "added_at BIGINT" +
                     ");");
 
+            // user_blocked_ips table
+            stmt.execute("CREATE TABLE IF NOT EXISTS user_blocked_ips (" +
+                    (dbType.equals("sqlite") ? "id INTEGER PRIMARY KEY AUTOINCREMENT" : (dbType.equals("postgresql") ? "id SERIAL PRIMARY KEY" : "id INT AUTO_INCREMENT PRIMARY KEY")) + ", " +
+                    "uuid VARCHAR(36), " +
+                    "ip VARCHAR(45), " +
+                    "added_at BIGINT" +
+                    ");");
+
             // ip_history table
             stmt.execute("CREATE TABLE IF NOT EXISTS ip_history (" +
                     (dbType.equals("sqlite") ? "id INTEGER PRIMARY KEY AUTOINCREMENT" : (dbType.equals("postgresql") ? "id SERIAL PRIMARY KEY" : "id INT AUTO_INCREMENT PRIMARY KEY")) + ", " +
